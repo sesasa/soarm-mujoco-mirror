@@ -1,12 +1,12 @@
-# GPT object selection and calibrated reaching
+# Visual object selection and calibrated reaching
 
-Run `.venv/bin/python src/adaptive_grip.py --gpt-reach` with OPENAI_API_KEY in
+Run `.venv/bin/python src/adaptive_grip.py --object-reach` with OPENAI_API_KEY in
 the process environment. OPENAI_VISION_MODEL optionally overrides gpt-4.1-mini.
 No key is stored in source or logs. The Python standard-library HTTPS client
 calls the OpenAI Responses API; no additional SDK dependency is required.
 
 A enables holding. Enter opens text entry; type `matchbox` or
-`reach for the pink highlighter` and press Enter. GPT selects a currently
+`reach for the pink highlighter` and press Enter. The vision model selects a currently
 detected object; its contour is highlighted and the reach is planned. G executes
 the reach and holds above it. With torque off, recognition still works; use
 A then P afterward. No manual naming is required. This is typed input, not
@@ -23,7 +23,7 @@ explicit execution step after planning. Robot feedback, joint bounds and sampled
 table-clearance checks remain active. Recognition can still be wrong: inspect
 the highlighted outline before G.
 
-The detector must provide a separate contour for the requested object. GPT cannot
+The detector must provide a separate contour for the requested object. The vision model cannot
 select an object omitted or merged by that detector. Unfamiliar descriptions may
 fail. This does not infer height, grasp force or additional obstacle avoidance;
 it uses the existing configured hover geometry and position-only reach mode.
@@ -35,7 +35,7 @@ https://developers.openai.com/api/docs/models/gpt-4.1-mini
 
 ## Grasp mode
 
-Run `.venv/bin/python src/adaptive_grip.py --gpt-grip` for recognition, aligned reach,
+Run `.venv/bin/python src/adaptive_grip.py --object-grip` for recognition, aligned reach,
 descent, closure and hold. G now executes the grasp, not just reaching.
 The existing natural-grasp IK evaluates both jaw-axis signs and wrist-roll
 branches. Position-only reaching is disabled for this mode because reaching a
@@ -47,13 +47,13 @@ controller. No lift, basket or return is added.
 Closing gap is measured contour width minus 4 mm (minimum 5 mm); opening is width
 plus the configured 8 mm margin. This is a position command, not force control.
 Existing profile assumptions remain: 40 mm object height and 25 mm descent.
-GPT supplies identity only, not height or safe gripping force. Different-height
+The vision model supplies identity only, not height or safe gripping force. Different-height
 objects may require adjustment. Joint, tracking and table-clearance limits remain.
 
 `src/verify_gpt_grip.py` replays the archived selected matchbox through prefix,
 600 streaming updates, descent and closure with ideal feedback and no hardware.
 
-Final-grasp occlusion: after a fresh, stable hover has been confirmed, GPT grip
+Final-grasp occlusion: after a fresh, stable hover has been confirmed, Object grip
 mode latches that target. Object disappearance during the pause, tail planning,
 descent or transition to closure no longer cancels the grasp. Visible movement
 or ambiguous matching still stops it. The planning latch expires after 15 s;
@@ -69,9 +69,9 @@ confirms the measured arm has arrived, then proceeds through the committed
 descent/closure. Visible motion or ambiguous identity clears approach memory.
 Loss farther away still pauses. No new target is inferred from the hidden image.
 
-## GPT pick and place
+## Pick and place
 
-Run `.venv/bin/python src/adaptive_grip.py --gpt-place`.
+Run `.venv/bin/python src/adaptive_grip.py --object-place`.
 A holds; Enter opens the prompt; type `matchbox` and Enter to identify/plan;
 G executes reach, descent, closure, lift, transfer, release and return to sitting.
 Use the object name as the prompt: the destination is the configured plate.
@@ -116,7 +116,7 @@ the object to the plate. This does not prove alignment, detect all object motion
 relative to the moving camera, or provide force/grasp confirmation. Wrist-based
 position/orientation correction still requires an image-to-motion calibration.
 
-Hover settling update: GPT grip/place accepts model tip error below 8 mm together
+Hover settling update: Object grip/place accepts model tip error below 8 mm together
 with all five arm joint errors below 3 degrees, sustained for the existing 0.8 s.
 The previous 4 mm tip gate stalled a recorded case with approximately 6.3 mm
 error despite only 1.4 degrees of maximum joint discrepancy. This accepts
@@ -127,8 +127,8 @@ in src/live_grip.py; regression coverage in test_hover_settling.py.
 
 ## Fixed preplanned pick and place (stationary scene)
 
-Run `.venv/bin/python src/adaptive_grip.py --gpt-fixed-place`.
-This implies GPT selection and plate placement, and disables wrist modes.
+Run `.venv/bin/python src/adaptive_grip.py --pick-and-place`.
+This implies visual object selection and plate placement, and disables wrist modes.
 The complete list (clear wrist if needed, open/ready, approach, lower, close,
 lift, transfer, release, return sitting) is calculated and checked before G.
 Object and plate geometry comes from the current planning observation. G still
@@ -148,10 +148,10 @@ Fixed-plan speed update: accelerate_fixed_playback() now applies execution_rate=
 ## One-command execution
 
 In fixed mode, press Enter, type `pick and place the highlighter`, and submit with
-Enter. This explicit prefix authorizes automatic holding enable, GPT selection,
+Enter. This explicit prefix authorizes automatic holding enable, visual object selection,
 full preplanning and execution without A/P/G. Optional `please` and a trailing
 `in the plate`/`on the plate` are accepted. The destination remains the configured
-plate. Execution intent is parsed locally from the typed command; GPT only
+plate. Execution intent is parsed locally from the typed command; the vision model only
 selects the object. A bare object description preserves the manual workflow.
 
 The UI waits for ACTIVE feedback after arming (2 s timeout), still checks the
@@ -163,14 +163,14 @@ not start a partial sequence. Current stage speeds and gaps are unchanged.
 
 ## Voice input
 
-Run `.venv/bin/python src/adaptive_grip.py --gpt-fixed-place --voice`.
+Run `.venv/bin/python src/adaptive_grip.py --pick-and-place --voice`.
 While the window shows Listening, say `pick and place the highlighter`.
 ALSA arecord captures default-microphone 16 kHz mono PCM. Local energy endpointing
 collects a short utterance after at least 0.4 s of voice and 0.8 s of quiet;
 clips exceeding 8 s are discarded. A background urllib request uploads a WAV
 to OpenAI /v1/audio/transcriptions using gpt-4o-mini-transcribe, with English
 language and no command-biasing transcription prompt. Only an explicit
-pick-and-place prefix is accepted by the existing local parser. GPT vision then
+pick-and-place prefix is accepted by the existing local parser. The vision model then
 selects an object and the fixed sequence is planned/executed automatically.
 
 Listening is enabled only while idle, with no text entry, planning or execution

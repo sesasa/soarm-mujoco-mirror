@@ -24,14 +24,14 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--wrist-setup',action='store_true',help='Dual view; hold at hover for wrist commissioning, without descent/closure')
     parser.add_argument('--named-reach',action='store_true',help='Label objects and request reaches by name; no automatic grasp')
-    parser.add_argument('--gpt-reach',action='store_true',help='Identify an overhead object from text using OpenAI, then prepare reach')
-    parser.add_argument('--gpt-grip',action='store_true',help='GPT selection followed by reach, descent, close and hold')
-    parser.add_argument('--gpt-place',action='store_true',help='GPT selection, grasp, fresh plate placement and sitting return')
+    parser.add_argument('--object-reach','--gpt-reach',dest='gpt_reach',action='store_true',help='Identify an overhead object from text using OpenAI, then prepare reach')
+    parser.add_argument('--object-grip','--gpt-grip',dest='gpt_grip',action='store_true',help='Visual object selection followed by reach, descent, close and hold')
+    parser.add_argument('--object-place','--gpt-place',dest='gpt_place',action='store_true',help='Visual object selection, grasp, fresh plate placement and sitting return')
     parser.add_argument('--wrist-view',action='store_true',help='Observe wrist camera alongside overhead control; no wrist steering')
-    parser.add_argument('--gpt-fixed-place',action='store_true',help='Preplan and replay the entire GPT pick/place; ignore object occlusion during execution')
+    parser.add_argument('--pick-and-place','--gpt-fixed-place',dest='gpt_fixed_place',action='store_true',help='Preplan and replay the entire pick-and-place sequence; ignore object occlusion during execution')
     parser.add_argument('--voice',action='store_true',help='Listen for spoken pick-and-place commands while idle')
     args=parser.parse_args()
-    if args.voice and not args.gpt_fixed_place:parser.error('--voice requires --gpt-fixed-place')
+    if args.voice and not args.gpt_fixed_place:parser.error('--voice requires --pick-and-place')
     voice=None;voice_muted=False
     if args.gpt_fixed_place:
         args.gpt_place=True;args.wrist_view=False;args.wrist_setup=False
@@ -204,7 +204,7 @@ def main():
                         if state['state']=='ACTIVE':auto_plan=True
                         elif auto_execute:
                             send('arm');phase='ARMING';arm_requested_at=now;notice='Object identified; enabling holding and planning.'
-                        else:notice='GPT selected '+description+'. A holds, then P plans.'
+                        else:notice='Selected '+description+'. A holds, then P plans.'
             except queue.Empty:pass
             if phase in ('IDLE','PREVIEW','STOPPED','REACHED'):
                 if click:
@@ -361,7 +361,7 @@ def main():
                         xy=tuple(np.mean(c,axis=0).astype(int))
                         cv2.putText(result,name,xy,cv2.FONT_HERSHEY_SIMPLEX,.6,(255,180,0),2)
                 prompt=('NAME: ' if entry=='label' else 'COMMAND: ')+entry_text+'_' if entry else 'Click object, N to name | Enter to type: reach for the highlighter | G executes reach'
-                if args.gpt_reach and entry is None:prompt='GPT: Enter, type matchbox, Enter to identify | A hold | P plan | '+('G pick + place' if args.gpt_place else 'G grasp' if args.gpt_grip else 'G reach')
+                if args.gpt_reach and entry is None:prompt='Object selection: Enter, type matchbox, Enter to identify | A hold | P plan | '+('G pick + place' if args.gpt_place else 'G grasp' if args.gpt_grip else 'G reach')
                 cv2.rectangle(result,(0,440),(1280,480),(20,20,20),-1)
                 cv2.putText(result,prompt,(8,466),cv2.FONT_HERSHEY_SIMPLEX,.55,(0,255,255),1)
             if args.gpt_fixed_place and entry is None:
@@ -418,7 +418,7 @@ def main():
                                 except Exception as exc:value=exc
                                 recognition_answers.put((job,value))
                             threading.Thread(target=identify,args=(recognition_job,real.copy(),[c.copy() for c in contours],recognition_text),daemon=True).start()
-                            notice=('GPT is identifying the object; the full pick-and-place will then run automatically.' if auto_execute else 'GPT is identifying the requested object; G starts the prepared plan.')
+                            notice=('Identifying the object; the full pick-and-place will then run automatically.' if auto_execute else 'Identifying the requested object; G starts the prepared plan.')
                         else:
                             active_name,watch=names.resolve(entry_text,frame_time)
                             phase='IDLE';plans=None
@@ -444,7 +444,7 @@ def main():
                     profile=dict(base_profile,after_grasp='hold')
                     if args.named_reach:profile['position_only_reach']=not args.gpt_grip
                     if args.gpt_grip:
-                        profile.update(preflight_grip=True,closing_gap_m=max(.005,float(width)-.004),name=active_name or 'GPT selected object')
+                        profile.update(preflight_grip=True,closing_gap_m=max(.005,float(width)-.004),name=active_name or 'Selected object')
                     if length<.08:profile.update(name='small box',closing_gap_m=max(.005,float(width)-.004))
                     if args.gpt_fixed_place:profile['closing_gap_m']=max(.005,profile['closing_gap_m']-.010)
                     if args.gpt_fixed_place and re.search(r'\b(?:biscuits?|crackers?)\b',active_name or '',re.I):
